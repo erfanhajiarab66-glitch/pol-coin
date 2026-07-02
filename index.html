@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>POL Coin Miner</title>
+    <!-- اتصال به کتابخونه رسمی مینی‌اپ تلگرام -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: radial-gradient(circle, #1e1e2f, #000000);
+            color: white;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+            user-select: none; /* جلوگیری از سلکت شدن متن */
+        }
+
+        .header {
+            margin-top: 20px;
+            text-align: center;
+        }
+
+        .username {
+            font-size: 18px;
+            color: #888;
+            margin-bottom: 10px;
+        }
+
+        .score-container {
+            font-size: 48px;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            text-shadow: 0 0 10px rgba(255, 215, 0, 0.5);
+        }
+
+        .coin-wrapper {
+            flex: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+        }
+
+        /* طراحی سکه POL */
+        .coin {
+            width: 200px;
+            height: 200px;
+            background: radial-gradient(circle, #ffd700, #b8860b);
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 50px;
+            font-weight: bold;
+            color: #fff;
+            box-shadow: 0 15px 25px rgba(0,0,0,0.5), inset 0 0 20px rgba(255,255,255,0.5);
+            border: 5px solid #daa520;
+            transition: transform 0.05s ease;
+            cursor: pointer;
+        }
+
+        /* افکت فشرده شدن سکه */
+        .coin:active {
+            transform: scale(0.95);
+        }
+
+        /* اعداد شناور (+1) روی هوا */
+        .floating-number {
+            position: absolute;
+            font-size: 24px;
+            font-weight: bold;
+            color: #fff;
+            text-shadow: 0 0 5px #000;
+            animation: floatUp 1s ease-out forwards;
+            pointer-events: none;
+        }
+
+        @keyframes floatUp {
+            0% { opacity: 1; transform: translateY(0); }
+            100% { opacity: 0; transform: translateY(-100px); }
+        }
+
+        .energy-container {
+            width: 80%;
+            margin-bottom: 30px;
+        }
+
+        .energy-text {
+            display: flex;
+            justify-content: space-between;
+            font-size: 16px;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+
+        .energy-bar {
+            width: 100%;
+            height: 15px;
+            background: #333;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+
+        .energy-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #ff8c00, #ffd700);
+            width: 100%;
+            transition: width 0.1s;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <div class="username" id="username">سلام رفیق!</div>
+        <div class="score-container">
+            🪙 <span id="score">0</span>
+        </div>
+    </div>
+
+    <div class="coin-wrapper" id="coinArea">
+        <div class="coin" id="coin">POL</div>
+    </div>
+
+    <div class="energy-container">
+        <div class="energy-text">
+            <span>⚡ انرژی</span>
+            <span id="energy-text-display">1000 / 1000</span>
+        </div>
+        <div class="energy-bar">
+            <div class="energy-fill" id="energy-fill"></div>
+        </div>
+    </div>
+
+    <script>
+        // وصل شدن به تلگرام
+        const tg = window.Telegram.WebApp;
+        tg.expand(); // فول اسکرین شدن اپ
+
+        // گرفتن اسم یوزر از تلگرام (اگه از تلگرام باز بشه)
+        const user = tg.initDataUnsafe?.user;
+        if (user) {
+            document.getElementById('username').innerText = `سلام ${user.first_name}!`;
+        }
+
+        // متغیرهای بازی
+        let score = 0;
+        let energy = 1000;
+        const maxEnergy = 1000;
+
+        const scoreEl = document.getElementById('score');
+        const energyFill = document.getElementById('energy-fill');
+        const energyText = document.getElementById('energy-text-display');
+        const coin = document.getElementById('coin');
+        const coinArea = document.getElementById('coinArea');
+
+        // تابع آپدیت UI
+        function updateUI() {
+            scoreEl.innerText = score;
+            energyText.innerText = `${energy} / ${maxEnergy}`;
+            energyFill.style.width = `${(energy / maxEnergy) * 100}%`;
+        }
+
+        // منطق کلیک روی سکه (استفاده از touchstart برای سرعت بیشتر تو گوشی)
+        coin.addEventListener('touchstart', (e) => {
+            e.preventDefault(); // جلوگیری از زوم شدن صفحه
+            handleTap(e.touches[0].clientX, e.touches[0].clientY);
+        });
+
+        // برای تست روی کامپیوتر با موس
+        coin.addEventListener('mousedown', (e) => {
+            handleTap(e.clientX, e.clientY);
+        });
+
+        function handleTap(x, y) {
+            if (energy > 0) {
+                score++;
+                energy--;
+                updateUI();
+                showFloatingNumber(x, y);
+                
+                // یه لرزش ریز به گوشی میده (Haptic Feedback)
+                tg.HapticFeedback.impactOccurred('light');
+            }
+        }
+
+        // ساخت انیمیشن عدد +1 روی هوا
+        function showFloatingNumber(x, y) {
+            const num = document.createElement('div');
+            num.className = 'floating-number';
+            num.innerText = '+1';
+            
+            // محاسبه موقعیت کلیک نسبت به کانتینر سکه
+            const rect = coinArea.getBoundingClientRect();
+            num.style.left = `${x - rect.left - 10}px`;
+            num.style.top = `${y - rect.top - 20}px`;
+            
+            coinArea.appendChild(num);
+
+            // بعد از 1 ثانیه پاکش میکنه که رم گوشی پر نشه
+            setTimeout(() => {
+                num.remove();
+            }, 1000);
+        }
+
+        // پر شدن خودکار انرژی هر 1 ثانیه
+        setInterval(() => {
+            if (energy < maxEnergy) {
+                energy += 2;
+                if (energy > maxEnergy) energy = maxEnergy;
+                updateUI();
+            }
+        }, 1000);
+
+        // اینجا بعداً تابعی مینویسیم که دیتا رو بفرسته برای سرور پایتونی تو
+        function sendDataToBackend() {
+            // fetch('URL_API_SHOMA', { method: 'POST', body: JSON.stringify({ user_id: tg.initDataUnsafe.user.id, new_score: score }) });
+        }
+    </script>
+</body>
+</html>
